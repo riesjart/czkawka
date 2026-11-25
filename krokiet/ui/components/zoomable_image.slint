@@ -1,0 +1,92 @@
+// Image that can be zoomed (scroll, double-click) and panned (drag).
+// Zoom is relative to "fit"; the center is a fraction of the image size, so
+// several instances bound to the same properties show the same spot of
+// images with different resolutions.
+export component ZoomableImage inherits Rectangle {
+    in property <image> source;
+    in property <ImageRendering> rendering: ImageRendering.smooth;
+    in property <bool> interactive: true;
+    in-out property <float> zoom: 1.0;
+    in-out property <float> center-x: 0.5;
+    in-out property <float> center-y: 0.5;
+
+    // Zoom at which one image pixel is one screen pixel
+    out property <float> actual-size-zoom: fit-scale == 0 ? 1.0 : (1phx / 1px) / fit-scale;
+    out property <float> max-zoom: max(8.0, actual-size-zoom * 4);
+
+    clip: true;
+
+    private property <float> fit-scale: (source.width == 0 || source.height == 0) ? 0.0
+        : min(root.width / (source.width * 1px), root.height / (source.height * 1px));
+    private property <length> shown-width: source.width * 1px * fit-scale * zoom;
+    private property <length> shown-height: source.height * 1px * fit-scale * zoom;
+    private property <float> shown-cx: clamp-center(center-x, shown-width, root.width);
+    private property <float> shown-cy: clamp-center(center-y, shown-height, root.height);
+
+    private property <float> drag-start-cx;
+    private property <float> drag-start-cy;
+    private property <float> anchor-u;
+    private property <float> anchor-v;
+
+    pure function clamp-center(center: float, shown: length, view: length) -> float {
+        if shown <= view || shown <= 0 {
+            return 0.5;
+        }
+        return max(view / shown / 2, min(1 - view / shown / 2, center));
+    }
+
+    // Zooms keeping the image point under (mx, my) in place
+    function zoom-to(target: float, mx: length, my: length) {
+        if shown-width <= 0 || shown-height <= 0 {
+            return;
+        }
+        anchor-u = shown-cx + (mx - root.width / 2) / shown-width;
+        anchor-v = shown-cy + (my - root.height / 2) / shown-height;
+        zoom = max(1.0, min(max-zoom, target));
+        center-x = clamp-center(anchor-u - (mx - root.width / 2) / shown-width, shown-width, root.width);
+        center-y = clamp-center(anchor-v - (my - root.height / 2) / shown-height, shown-height, root.height);
+    }
+
+    Image {
+        x: root.width / 2 - shown-cx * shown-width;
+        y: root.height / 2 - shown-cy * shown-height;
+        width: shown-width;
+        height: shown-height;
+        source: root.source;
+        image-fit: ImageFit.fill;
+        image-rendering: root.rendering;
+    }
+
+    TouchArea {
+        width: root.width;
+        height: root.height;
+        enabled: root.interactive;
+        mouse-cursor: root.zoom > 1.001 ? (self.pressed ? MouseCursor.grabbing : MouseCursor.grab) : MouseCursor.default;
+
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                root.drag-start-cx = root.shown-cx;
+                root.drag-start-cy = root.shown-cy;
+            }
+        }
+        moved => {
+            if self.pressed && root.zoom > 1.001 && root.shown-width > 0 && root.shown-height > 0 {
+                root.center-x = root.clamp-center(root.drag-start-cx - (self.mouse-x - self.pressed-x) / root.shown-width, root.shown-width, root.width);
+                root.center-y = root.clamp-center(root.drag-start-cy - (self.mouse-y - self.pressed-y) / root.shown-height, root.shown-height, root.height);
+            }
+        }
+        scroll-event(event) => {
+            root.zoom-to(root.zoom * pow(1.003, event.delta-y / 1px), self.mouse-x, self.mouse-y);
+            accept
+        }
+        double-clicked => {
+            if root.zoom > 1.001 {
+                root.zoom = 1.0;
+                root.center-x = 0.5;
+                root.center-y = 0.5;
+            } else {
+                root.zoom-to(max(2.0, root.actual-size-zoom), self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+}

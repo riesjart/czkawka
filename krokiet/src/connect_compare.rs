@@ -513,8 +513,11 @@ fn load_raw_thumbnail(path: &str) -> RawPixels {
     load_raw_image(path, 200, 150).unwrap_or_else(RawPixels::empty)
 }
 
+// Large enough to zoom in to 100% on most camera photos, small enough to stay within GPU texture limits
+const FULL_IMAGE_MAX_SIDE: u32 = 8192;
+
 fn load_raw_full_image(path: &str) -> Option<RawPixels> {
-    load_raw_image(path, 1200, 900)
+    load_raw_image(path, FULL_IMAGE_MAX_SIDE, FULL_IMAGE_MAX_SIDE)
 }
 
 fn load_raw_image(path: &str, max_w: u32, max_h: u32) -> Option<RawPixels> {
@@ -551,8 +554,8 @@ fn load_full_image(path: &str) -> Option<slint::Image> {
 
 fn compute_diff_image(left_path: &str, right_path: &str) -> Option<RawPixels> {
     let resize_opts = Some(ImgResizeOptions {
-        max_width: 1200,
-        max_height: 900,
+        max_width: FULL_IMAGE_MAX_SIDE,
+        max_height: FULL_IMAGE_MAX_SIDE,
         filter: FirFilterType::Bilinear,
     });
 
